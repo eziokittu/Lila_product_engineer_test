@@ -15,6 +15,7 @@ import {
   type RGB,
   type IconName,
 } from "@/lib/colors";
+import { MAX_FILE_MB } from "@/lib/parseUpload";
 
 function maskStyle(atlas: string, icon: IconName, color: RGB) {
   const pos = `${ICON_INDEX[icon] * 50}% 0`;
@@ -126,6 +127,20 @@ const HEATMAPS: { id: HeatmapMode; label: string }[] = [
   { id: "deaths", label: "Deaths" },
   { id: "loot", label: "Loot" },
 ];
+
+const HEATMAP_DESC: Record<HeatmapMode, string> = {
+  off: "",
+  traffic: "Player movement density (where players go)",
+  kills: "Where players score kills",
+  deaths: "Where players die",
+  loot: "Where players pick up loot",
+};
+
+const SCOPE_LABEL: Record<"all" | "humans" | "bots", string> = {
+  all: "humans + bots",
+  humans: "humans only",
+  bots: "bots only",
+};
 
 function Section({
   title,
@@ -288,7 +303,7 @@ export default function Sidebar(p: Props) {
         )}
       </Section>
 
-      <Section title="Heatmap">
+      <Section title="Player heatmap">
         <div className="grid grid-cols-3 gap-1">
           {HEATMAPS.map((h) => (
             <button
@@ -304,6 +319,11 @@ export default function Sidebar(p: Props) {
             </button>
           ))}
         </div>
+        {p.heatmapMode !== "off" && (
+          <p className="mt-1.5 text-[11px] text-slate-500">
+            {HEATMAP_DESC[p.heatmapMode]} · {SCOPE_LABEL[p.playerFilter]}
+          </p>
+        )}
       </Section>
 
       <Section title="In view">
@@ -344,8 +364,9 @@ export default function Sidebar(p: Props) {
             />
           </label>
           <p className="mt-1 text-[10px] leading-snug text-slate-500">
-            Parsed in your browser — nothing is uploaded. Appears as the{" "}
-            <span className="text-slate-400">Custom</span> day.
+            Any parquet telemetry file (extension ignored). Parsed in your
+            browser — nothing is uploaded. Max {MAX_FILE_MB} MB/file. Appears as
+            the <span className="text-slate-400">Custom</span> day.
           </p>
           {p.customError && (
             <p className="mt-1.5 text-[11px] text-red-400">{p.customError}</p>

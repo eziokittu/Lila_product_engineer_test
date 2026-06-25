@@ -23,8 +23,10 @@ map get ignored — built from 5 days of production telemetry.
 - **Timeline playback** — scrub or press play to watch a match draw itself in,
   with 0.5×–4× speed.
 - **Heatmaps** for traffic (where players go), kill zones, death zones, and loot.
-- **Custom data upload** — drop in any `.nakama-0` file and it's parsed locally
-  in your browser (via `hyparquet`, no server, no DB) and added as a "Custom" day.
+- **Custom data upload** — drop in any parquet telemetry file (extension
+  ignored — `.nakama-0`, `.nakama-1`, `.parquet`, …) and it's parsed locally in
+  your browser (via `hyparquet`, no server, no DB) and added as a "Custom" day.
+  Size-limited and schema-validated, with a clear error for invalid files.
 - **Pan / zoom** with a one-click *Reset view*, and a live stat panel for the
   current selection.
 

@@ -12,7 +12,18 @@ import type {
 } from "./types";
 
 export const CUSTOM_DATE = "Custom";
+export const MAX_FILE_MB = 25;
+const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
 const POSITION_EVENTS = new Set(["Position", "BotPosition"]);
+const REQUIRED_COLUMNS = [
+  "user_id",
+  "match_id",
+  "map_id",
+  "x",
+  "z",
+  "ts",
+  "event",
+];
 
 export interface ParsedUpload {
   byMap: Record<string, Record<string, MatchData>>;
@@ -48,13 +59,42 @@ interface RawRow {
 }
 
 async function readRows(file: File): Promise<RawRow[]> {
-  const { parquetReadObjects } = await import("hyparquet");
-  const buf = await file.arrayBuffer();
-  const asyncBuffer = {
-    byteLength: buf.byteLength,
-    slice: (start: number, end?: number) => buf.slice(start, end),
-  };
-  return (await parquetReadObjects({ file: asyncBuffer })) as RawRow[];
+  // Accept any parquet (extension is irrelevant — .nakama-0, .nakama-1, etc.);
+  // we validate by actually parsing it and checking the schema.
+  if (file.size > MAX_FILE_BYTES) {
+    throw new Error(
+      `"${file.name}" is ${(file.size / 1024 / 1024).toFixed(1)} MB, over the ${MAX_FILE_MB} MB limit.`,
+    );
+  }
+
+  let rows: RawRow[];
+  try {
+    const { parquetReadObjects } = await import("hyparquet");
+    const buf = await file.arrayBuffer();
+    const asyncBuffer = {
+      byteLength: buf.byteLength,
+      slice: (start: number, end?: number) => buf.slice(start, end),
+    };
+    rows = (await parquetReadObjects({ file: asyncBuffer })) as RawRow[];
+  } catch {
+    throw new Error(
+      `"${file.name}" could not be read — it doesn't look like a valid parquet file.`,
+    );
+  }
+
+  if (!rows.length) {
+    throw new Error(`"${file.name}" is empty.`);
+  }
+  const cols = new Set(Object.keys(rows[0]));
+  const missing = REQUIRED_COLUMNS.filter((c) => !cols.has(c));
+  if (missing.length) {
+    throw new Error(
+      `"${file.name}" isn't in the correct format (missing column${
+        missing.length > 1 ? "s" : ""
+      }: ${missing.join(", ")}).`,
+    );
+  }
+  return rows;
 }
 
 export async function parseUploadedFiles(

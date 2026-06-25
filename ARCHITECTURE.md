@@ -95,8 +95,10 @@ file is parsed **entirely in the browser** with `hyparquet` (a pure-JS parquet
 reader) — nothing is uploaded to a server. `src/lib/parseUpload.ts` reproduces
 the pipeline's logic (bot detection, position vs. event split, per-match time
 normalisation) and the result is merged into the in-memory dataset as a synthetic
-`Custom` day on the matching map. This keeps the "no backend" design while still
-supporting ad-hoc exploration of new telemetry.
+`Custom` day on the matching map. The extension is irrelevant — files are
+validated by actually parsing them and checking the schema, are size-limited
+(25 MB), and surface a clear error if they aren't valid telemetry. This keeps the
+"no backend" design while still supporting ad-hoc exploration of new telemetry.
 
 ## Time / playback
 
