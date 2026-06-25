@@ -317,6 +317,16 @@ export default function Home() {
     playerFilter,
   ]);
 
+  // Real recorded duration (ms) of the selected match — drives the clock when a
+  // single match is in view. Null for the aggregate view (durations differ).
+  const activeDurationMs = useMemo(() => {
+    if (selectedMatch === "all") return null;
+    const m =
+      mapData?.matches?.[selectedMatch] ??
+      customByMap[selectedMap]?.[selectedMatch];
+    return m?.dur ?? null;
+  }, [selectedMatch, mapData, customByMap, selectedMap]);
+
   const heatmapPoints = useMemo(() => {
     switch (heatmapMode) {
       case "traffic":
@@ -442,6 +452,7 @@ export default function Home() {
           time={time}
           playing={playing}
           speed={speed}
+          durationMs={activeDurationMs}
           onScrub={onScrub}
           onTogglePlay={togglePlay}
           onSpeed={setSpeed}

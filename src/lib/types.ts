@@ -28,6 +28,8 @@ export interface Player {
 
 export interface MatchData {
   date: string;
+  /** Real recorded telemetry duration of the match, in milliseconds. */
+  dur?: number;
   players: Player[];
 }
 

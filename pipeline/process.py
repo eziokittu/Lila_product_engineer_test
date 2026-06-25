@@ -156,12 +156,15 @@ def main():
                 p["events"] = norm_events
                 del p["_path"]
                 del p["_events"]
+            # Real recorded telemetry duration of the match, in milliseconds.
+            match["dur"] = match["_tmax"] - match["_tmin"]
             del match["_tmin"]
             del match["_tmax"]
 
             index_matches.append({
                 "id": match_id, "map": map_id, "date": match["date"],
                 "humans": humans, "bots": bots, "players": humans + bots,
+                "dur": match["dur"],
                 "events": dict(counts),
             })
 

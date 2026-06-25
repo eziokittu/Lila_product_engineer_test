@@ -180,7 +180,11 @@ export async function parseUploadedFiles(
         players.push({ id, bot: p.bot, path, events });
       }
 
-      byMap[mapId][matchId] = { date: CUSTOM_DATE, players };
+      byMap[mapId][matchId] = {
+        date: CUSTOM_DATE,
+        dur: match.tmax - match.tmin,
+        players,
+      };
       summaries.push({
         id: matchId,
         map: mapId,

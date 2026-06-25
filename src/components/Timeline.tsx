@@ -4,6 +4,8 @@ interface Props {
   time: number;
   playing: boolean;
   speed: number;
+  /** Real recorded match duration (ms). When set, the clock shows game time. */
+  durationMs: number | null;
   onScrub: (t: number) => void;
   onTogglePlay: () => void;
   onSpeed: (s: number) => void;
@@ -12,15 +14,29 @@ interface Props {
 
 const SPEEDS = [0.5, 1, 2, 4];
 
+/** Format milliseconds as a m:ss.mmm game clock. */
+function clock(ms: number): string {
+  const totalSec = ms / 1000;
+  const m = Math.floor(totalSec / 60);
+  const s = Math.floor(totalSec % 60);
+  const millis = Math.floor(ms % 1000);
+  return `${m}:${String(s).padStart(2, "0")}.${String(millis).padStart(3, "0")}`;
+}
+
 export default function Timeline({
   time,
   playing,
   speed,
+  durationMs,
   onScrub,
   onTogglePlay,
   onSpeed,
   disabled,
 }: Props) {
+  const label =
+    durationMs != null
+      ? `${clock(time * durationMs)} / ${clock(durationMs)}`
+      : `${(time * 100).toFixed(0)}%`;
   return (
     <div className="flex items-center gap-3 border-t border-slate-800 bg-[#0d121c] px-4 py-3">
       <button
@@ -36,8 +52,15 @@ export default function Timeline({
         )}
       </button>
 
-      <span className="w-16 shrink-0 font-mono text-xs text-slate-400">
-        {(time * 100).toFixed(0)}%
+      <span
+        className="shrink-0 whitespace-nowrap font-mono text-xs text-slate-400"
+        title={
+          durationMs != null
+            ? "Recorded telemetry time (the dataset's timestamps span <1s per match)"
+            : "Match-normalised progress"
+        }
+      >
+        {label}
       </span>
 
       <input

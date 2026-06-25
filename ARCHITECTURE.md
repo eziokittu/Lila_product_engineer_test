@@ -110,6 +110,12 @@ fixed wall-clock duration (speed-adjustable), which works regardless of the odd
 underlying timestamps. `TripsLayer` uses `t` as its timestamps and the scrubber
 drives `currentTime`; markers are shown once `t ≤ current`.
 
+For a single selected match the timeline shows the **real recorded telemetry
+time** (the pipeline carries each match's `ts` span as `dur` ms) as a
+`m:ss.mmm` clock — honest about the sub-second spans rather than inventing a fake
+minutes-long duration. The aggregate (multi-match) view falls back to a
+percentage, since each match has its own duration.
+
 ## Assumptions where the data was ambiguous
 
 | Ambiguity | How I handled it |
