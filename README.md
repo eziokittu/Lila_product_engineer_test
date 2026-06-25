@@ -1,36 +1,108 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# LILA BLACK — Player Journey Explorer
 
-## Getting Started
+A web tool for LILA BLACK Level Designers to **see** how players move through the
+maps: where they walk, where they fight, where they loot, and which parts of the
+map get ignored — built from 5 days of production telemetry.
 
-First, run the development server:
+> **Live demo:** _<DEPLOYED_URL_GOES_HERE>_
 
+![screenshot](docs/screenshot.png)
+
+---
+
+## What it does
+
+- **Player journeys** drawn on the correct minimap, with world coordinates
+  mapped to pixels per the dataset spec.
+- **Humans vs bots** are visually distinct (bright sky-blue paths for humans,
+  muted slate for bots; markers are outlined white for humans, dark for bots).
+- **Event markers** for the four things a designer cares about — kills, deaths,
+  storm deaths, and loot — each a distinct colour.
+- **Filtering** by map, day, and individual match.
+- **Timeline playback** — scrub or press play to watch a match draw itself in,
+  with 0.5×–4× speed.
+- **Heatmaps** for traffic (where players go), kill zones, death zones, and loot.
+- **Pan / zoom** with a one-click *Reset view*, and a live stat panel for the
+  current selection.
+
+## Tech stack
+
+| Layer | Choice | Why |
+|-------|--------|-----|
+| Frontend | **Next.js (App Router) + React + TypeScript** | Fast static export, first-class Vercel hosting. |
+| Styling | **Tailwind CSS** | Quick, consistent dark UI. |
+| Rendering | **deck.gl** (`OrthographicView`) | GPU layers purpose-built for this: `TripsLayer` (animated paths), `HeatmapLayer`, `ScatterplotLayer`, `BitmapLayer`. Handles tens of thousands of points smoothly. |
+| Data pipeline | **Python + PyArrow** | Reads the raw Parquet, decodes, detects bots, and emits compact JSON. |
+| Hosting | **Vercel** | Static site, instant shareable link. |
+
+There is **no runtime backend** — the Python pipeline pre-bakes the data into
+static JSON that the browser loads directly. The whole dataset is small
+(~2.5 MB of JSON), so this is the simplest robust design. See
+[ARCHITECTURE.md](ARCHITECTURE.md) for the full rationale and the
+coordinate-mapping walkthrough.
+
+---
+
+## Setup
+
+### Prerequisites
+- Node.js 18+
+- Python 3.10+ (only needed to regenerate the data)
+
+### 1. Install dependencies
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2. (Optional) Regenerate the processed data
+The processed JSON is already committed under `public/data/`, so this is only
+needed if you change the pipeline or the raw data. The raw Parquet lives in
+`player_data/`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+pip install pyarrow pandas
+python pipeline/process.py
+```
+This reads `player_data/February_*/` + `player_data/minimaps/` and writes
+`public/data/index.json`, `public/data/maps/<Map>.json`, and copies the minimaps
+into `public/minimaps/`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### 3. Run locally
+```bash
+npm run dev      # http://localhost:3000
+```
 
-## Learn More
+### 4. Build
+```bash
+npm run build && npm start
+```
 
-To learn more about Next.js, take a look at the following resources:
+### Environment variables
+**None.** The app is fully static and reads its data from `public/data/`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## How to use it
 
-## Deploy on Vercel
+1. Pick a **map** (top-left). The traffic heatmap loads by default.
+2. Narrow to a **day** and/or a single **match**.
+3. Selecting a single match auto-enables **player paths** — hit **▶ Play** on the
+   timeline (bottom) to watch the match unfold, or drag the scrubber.
+4. Toggle **layers** (paths, event markers + per-type) and switch the
+   **heatmap** between Traffic / Kills / Deaths / Loot.
+5. Use the **Players** filter to isolate humans or bots.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+---
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Repository layout
+```
+pipeline/process.py     # Parquet -> JSON ETL
+public/data/            # generated JSON (committed)
+public/minimaps/        # minimap images served to the browser
+src/lib/                # coords mapping, types, colours
+src/components/         # MapView (deck.gl), Sidebar, Timeline
+src/app/                # Next.js page + layout
+player_data/            # raw source data (input to the pipeline)
+ARCHITECTURE.md         # design + coordinate-mapping writeup
+INSIGHTS.md             # three things the tool revealed about the game
+```

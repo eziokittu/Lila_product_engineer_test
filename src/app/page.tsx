@@ -1,65 +1,326 @@
-import Image from "next/image";
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import Sidebar, { type Stats } from "@/components/Sidebar";
+import Timeline from "@/components/Timeline";
+import { worldToPixel } from "@/lib/coords";
+import { eventCategory } from "@/lib/colors";
+import type {
+  IndexData,
+  MapData,
+  EventCategory,
+  HeatmapMode,
+  EventType,
+} from "@/lib/types";
+import type { ScenefPlayer, SceneEvent } from "@/components/MapView";
+
+// deck.gl touches `window`, so load the map only on the client.
+const MapView = dynamic(() => import("@/components/MapView"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full w-full items-center justify-center bg-[#0a0e16] text-slate-500">
+      Loading map…
+    </div>
+  ),
+});
+
+const ALL_CATEGORIES: EventCategory[] = ["kill", "death", "storm", "loot"];
+const BASE_DURATION = 12; // seconds for a full 0→1 playback at 1x
 
 export default function Home() {
-  return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+  const [index, setIndex] = useState<IndexData | null>(null);
+  const [selectedMap, setSelectedMap] = useState("AmbroseValley");
+  const [mapData, setMapData] = useState<MapData | null>(null);
+  const [loadingMap, setLoadingMap] = useState(false);
+  const mapCache = useRef<Record<string, MapData>>({});
+
+  const [selectedDate, setSelectedDate] = useState("all");
+  const [selectedMatch, setSelectedMatch] = useState("all");
+  const [playerFilter, setPlayerFilter] = useState<"all" | "humans" | "bots">(
+    "all",
+  );
+
+  const [showPaths, setShowPaths] = useState(false);
+  const [showEvents, setShowEvents] = useState(true);
+  const [enabledCategories, setEnabledCategories] = useState<Set<EventCategory>>(
+    new Set(ALL_CATEGORIES),
+  );
+  const [heatmapMode, setHeatmapMode] = useState<HeatmapMode>("traffic");
+
+  const [time, setTime] = useState(1);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [resetSignal, setResetSignal] = useState(0);
+
+  // --- load index ---
+  useEffect(() => {
+    fetch("data/index.json")
+      .then((r) => r.json())
+      .then((d: IndexData) => setIndex(d))
+      .catch(() => setIndex(null));
+  }, []);
+
+  // --- load per-map data (cached) ---
+  useEffect(() => {
+    let cancelled = false;
+    if (mapCache.current[selectedMap]) {
+      setMapData(mapCache.current[selectedMap]);
+      return;
+    }
+    setLoadingMap(true);
+    setMapData(null);
+    fetch(`data/maps/${selectedMap}.json`)
+      .then((r) => r.json())
+      .then((d: MapData) => {
+        if (cancelled) return;
+        mapCache.current[selectedMap] = d;
+        setMapData(d);
+      })
+      .finally(() => !cancelled && setLoadingMap(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedMap]);
+
+  // --- playback animation ---
+  useEffect(() => {
+    if (!playing) return;
+    let raf = 0;
+    let last: number | null = null;
+    const tick = (now: number) => {
+      if (last != null) {
+        const dt = (now - last) / 1000;
+        setTime((t) => {
+          const nt = t + (dt * speed) / BASE_DURATION;
+          if (nt >= 1) {
+            setPlaying(false);
+            return 1;
+          }
+          return nt;
+        });
+      }
+      last = now;
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [playing, speed]);
+
+  // Reset map-specific selections when switching maps.
+  const handleMap = useCallback((m: string) => {
+    setSelectedMap(m);
+    setSelectedDate("all");
+    setSelectedMatch("all");
+    setTime(1);
+    setPlaying(false);
+  }, []);
+
+  // A single match is best read as individual paths; the aggregate view is best
+  // read as a heatmap. Switch sensible defaults to match the user's intent.
+  const handleMatch = useCallback((m: string) => {
+    setSelectedMatch(m);
+    if (m !== "all") {
+      setShowPaths(true);
+      setHeatmapMode("off");
+    } else {
+      setShowPaths(false);
+      setHeatmapMode("traffic");
+    }
+    setTime(1);
+    setPlaying(false);
+  }, []);
+
+  const togglePlay = useCallback(() => {
+    setPlaying((p) => {
+      if (!p && time >= 1) setTime(0); // restart from the top
+      return !p;
+    });
+  }, [time]);
+
+  const onScrub = useCallback((t: number) => {
+    setPlaying(false);
+    setTime(t);
+  }, []);
+
+  const toggleCategory = useCallback((c: EventCategory) => {
+    setEnabledCategories((prev) => {
+      const next = new Set(prev);
+      if (next.has(c)) next.delete(c);
+      else next.add(c);
+      return next;
+    });
+  }, []);
+
+  // matches for the current map + date (drives the match dropdown).
+  const matchesForFilter = useMemo(() => {
+    if (!index) return [];
+    return index.matches.filter(
+      (m) =>
+        m.map === selectedMap &&
+        (selectedDate === "all" || m.date === selectedDate),
+    );
+  }, [index, selectedMap, selectedDate]);
+
+  // --- build scene geometry (world -> pixel), independent of timeline ---
+  const scene = useMemo(() => {
+    const players: ScenefPlayer[] = [];
+    const events: SceneEvent[] = [];
+    const traffic: [number, number][] = [];
+    const kills: [number, number][] = [];
+    const deaths: [number, number][] = [];
+    const loot: [number, number][] = [];
+    if (!mapData) return { players, events, traffic, kills, deaths, loot };
+    const cfg = mapData.config;
+
+    for (const [mid, match] of Object.entries(mapData.matches)) {
+      if (selectedDate !== "all" && match.date !== selectedDate) continue;
+      if (selectedMatch !== "all" && mid !== selectedMatch) continue;
+
+      for (const pl of match.players) {
+        if (playerFilter === "humans" && pl.bot) continue;
+        if (playerFilter === "bots" && !pl.bot) continue;
+
+        const pixels = pl.path.map(
+          (pt) => worldToPixel(pt[1], pt[2], cfg) as [number, number],
+        );
+        if (pixels.length) {
+          players.push({
+            id: pl.id,
+            bot: pl.bot,
+            matchId: mid,
+            path: pixels,
+            timestamps: pl.path.map((pt) => pt[0]),
+          });
+          for (const px of pixels) traffic.push(px);
+        }
+
+        for (const ev of pl.events) {
+          const pos = worldToPixel(ev.x, ev.z, cfg) as [number, number];
+          const cat = eventCategory(ev.type as EventType);
+          events.push({
+            type: ev.type,
+            category: cat,
+            t: ev.t,
+            bot: pl.bot,
+            position: pos,
+            matchId: mid,
+          });
+          if (cat === "kill") kills.push(pos);
+          else if (cat === "death" || cat === "storm") deaths.push(pos);
+          else if (cat === "loot") loot.push(pos);
+        }
+      }
+    }
+    return { players, events, traffic, kills, deaths, loot };
+  }, [mapData, selectedDate, selectedMatch, playerFilter]);
+
+  const heatmapPoints = useMemo(() => {
+    switch (heatmapMode) {
+      case "traffic":
+        return scene.traffic;
+      case "kills":
+        return scene.kills;
+      case "deaths":
+        return scene.deaths;
+      case "loot":
+        return scene.loot;
+      default:
+        return [];
+    }
+  }, [heatmapMode, scene]);
+
+  const stats: Stats = useMemo(() => {
+    let humans = 0,
+      bots = 0,
+      kills = 0,
+      deaths = 0,
+      storm = 0,
+      loot = 0;
+    for (const pl of scene.players) pl.bot ? bots++ : humans++;
+    for (const e of scene.events) {
+      if (e.category === "kill") kills++;
+      else if (e.category === "death") deaths++;
+      else if (e.category === "storm") storm++;
+      else if (e.category === "loot") loot++;
+    }
+    return {
+      players: scene.players.length,
+      humans,
+      bots,
+      kills,
+      deaths,
+      storm,
+      loot,
+      positions: scene.traffic.length,
+    };
+  }, [scene]);
+
+  if (!index) {
+    return (
+      <main className="flex h-screen w-screen items-center justify-center bg-[#0a0e16] text-slate-400">
+        Loading dataset…
       </main>
-    </div>
+    );
+  }
+
+  return (
+    <main className="flex h-screen w-screen overflow-hidden bg-[#0a0e16]">
+      <Sidebar
+        index={index}
+        loading={loadingMap}
+        selectedMap={selectedMap}
+        onMap={handleMap}
+        dates={index.dates}
+        selectedDate={selectedDate}
+        onDate={(d) => {
+          setSelectedDate(d);
+          setSelectedMatch("all");
+        }}
+        matches={matchesForFilter}
+        selectedMatch={selectedMatch}
+        onMatch={handleMatch}
+        playerFilter={playerFilter}
+        onPlayerFilter={setPlayerFilter}
+        showPaths={showPaths}
+        onShowPaths={setShowPaths}
+        showEvents={showEvents}
+        onShowEvents={setShowEvents}
+        enabledCategories={enabledCategories}
+        onToggleCategory={toggleCategory}
+        heatmapMode={heatmapMode}
+        onHeatmap={setHeatmapMode}
+        stats={stats}
+        onResetView={() => setResetSignal((s) => s + 1)}
+      />
+
+      <div className="flex flex-1 flex-col">
+        <div className="relative flex-1">
+          {mapData && (
+            <MapView
+              config={mapData.config}
+              players={scene.players}
+              events={scene.events}
+              heatmapPoints={heatmapPoints}
+              heatmapMode={heatmapMode}
+              showPaths={showPaths}
+              showEvents={showEvents}
+              enabledCategories={enabledCategories}
+              time={time}
+              resetSignal={resetSignal}
+            />
+          )}
+        </div>
+        <Timeline
+          time={time}
+          playing={playing}
+          speed={speed}
+          onScrub={onScrub}
+          onTogglePlay={togglePlay}
+          onSpeed={setSpeed}
+          disabled={!showPaths && !showEvents}
+        />
+      </div>
+    </main>
   );
 }
