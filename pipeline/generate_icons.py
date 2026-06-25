@@ -17,8 +17,9 @@ from collections import deque
 import numpy as np
 from PIL import Image
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(ROOT, "public", "images", "minimap_icons.jpg")
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+SRC = os.path.join(HERE, "assets", "minimap_icons.jpg")
 OUT_DIR = os.path.join(ROOT, "public", "icons")
 CELL = 256
 PAD = 0.12

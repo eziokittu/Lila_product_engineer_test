@@ -72,8 +72,9 @@ python pipeline/generate_icons.py # build the tintable marker icon atlas
 ```
 `process.py` reads `player_data/February_*/` + `player_data/minimaps/` and writes
 `public/data/index.json`, `public/data/maps/<Map>.json`, and copies the minimaps
-into `public/minimaps/`. `generate_icons.py` turns `public/images/minimap_icons.jpg`
-into `public/icons/markers.png` (a transparent alpha-mask atlas deck.gl can tint).
+into `public/minimaps/`. `generate_icons.py` turns `pipeline/assets/minimap_icons.jpg`
+into `public/icons/markers_fill.png` + `markers_line.png` (transparent alpha-mask
+atlases deck.gl can tint).
 
 ### 3. Run locally
 ```bash
@@ -104,13 +105,17 @@ npm run build && npm start
 
 ## Repository layout
 ```
-pipeline/process.py     # Parquet -> JSON ETL
-public/data/            # generated JSON (committed)
-public/minimaps/        # minimap images served to the browser
-src/lib/                # coords mapping, types, colours
-src/components/         # MapView (deck.gl), Sidebar, Timeline
-src/app/                # Next.js page + layout
-player_data/            # raw source data (input to the pipeline)
-ARCHITECTURE.md         # design + coordinate-mapping writeup
-INSIGHTS.md             # three things the tool revealed about the game
+pipeline/process.py        # Parquet -> JSON ETL
+pipeline/generate_icons.py # build marker icon atlases
+pipeline/assets/           # source art for the pipeline (marker icons)
+public/data/               # generated JSON (committed)
+public/minimaps/           # minimap images served to the browser
+public/icons/              # generated marker atlases
+public/lila_logo.png       # brand logo (header)
+src/lib/                   # coords mapping, types, colours, upload parser
+src/components/            # MapView (deck.gl), Sidebar, Timeline
+src/app/                   # Next.js page, layout, favicon
+player_data/               # raw source data (input to the pipeline)
+ARCHITECTURE.md            # design + coordinate-mapping writeup
+INSIGHTS.md                # three things the tool revealed about the game
 ```
