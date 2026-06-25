@@ -14,10 +14,11 @@ map get ignored — built from 5 days of production telemetry.
 
 - **Player journeys** drawn on the correct minimap, with world coordinates
   mapped to pixels per the dataset spec.
-- **Humans vs bots** are visually distinct (bright sky-blue paths for humans,
-  muted slate for bots; markers are outlined white for humans, dark for bots).
-- **Event markers** for the four things a designer cares about — kills, deaths,
-  storm deaths, and loot — each a distinct colour.
+- **Humans vs bots** are visually distinct: bright sky-blue paths for humans,
+  muted slate for bots.
+- **Event markers** use icons — 🪙 chest (loot), 💀 skull (kills), ✖ cross
+  (deaths) — where **shape = what happened** and **colour = who was involved**
+  (red = vs a human, orange = vs a bot, yellow = loot, purple = storm).
 - **Filtering** by map, day, and individual match.
 - **Timeline playback** — scrub or press play to watch a match draw itself in,
   with 0.5×–4× speed.
@@ -60,12 +61,14 @@ needed if you change the pipeline or the raw data. The raw Parquet lives in
 `player_data/`.
 
 ```bash
-pip install pyarrow pandas
-python pipeline/process.py
+pip install pyarrow pandas pillow
+python pipeline/process.py        # parquet -> JSON + copy minimaps
+python pipeline/generate_icons.py # build the tintable marker icon atlas
 ```
-This reads `player_data/February_*/` + `player_data/minimaps/` and writes
+`process.py` reads `player_data/February_*/` + `player_data/minimaps/` and writes
 `public/data/index.json`, `public/data/maps/<Map>.json`, and copies the minimaps
-into `public/minimaps/`.
+into `public/minimaps/`. `generate_icons.py` turns `public/images/minimap_icons.jpg`
+into `public/icons/markers.png` (a transparent alpha-mask atlas deck.gl can tint).
 
 ### 3. Run locally
 ```bash

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import Image from "next/image";
 import Sidebar, { type Stats } from "@/components/Sidebar";
 import Timeline from "@/components/Timeline";
 import { worldToPixel } from "@/lib/coords";
@@ -112,6 +113,16 @@ export default function Home() {
     setSelectedMap(m);
     setSelectedDate("all");
     setSelectedMatch("all");
+    setTime(1);
+    setPlaying(false);
+  }, []);
+
+  // Changing day always returns to the aggregate (all matches that day) view.
+  const handleDate = useCallback((d: string) => {
+    setSelectedDate(d);
+    setSelectedMatch("all");
+    setShowPaths(false);
+    setHeatmapMode("traffic");
     setTime(1);
     setPlaying(false);
   }, []);
@@ -266,14 +277,24 @@ export default function Home() {
 
   return (
     <main className="flex h-screen w-screen flex-col overflow-hidden bg-[#0a0e16]">
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-800 bg-[#0d121c] px-5">
-        <h1 className="text-lg font-bold tracking-tight text-white">
+      <header className="grid h-14 shrink-0 grid-cols-3 items-center border-b border-slate-800 bg-[#0d121c] px-5">
+        <div className="flex items-center gap-2.5 justify-self-start">
+          <Image
+            src="/lila_logo.png"
+            alt="LILA logo"
+            width={30}
+            height={30}
+            className="opacity-90"
+            priority
+          />
+          <span className="hidden text-sm text-slate-400 sm:inline">
+            Player Journey Explorer
+          </span>
+        </div>
+        <h1 className="justify-self-center text-lg font-bold tracking-[0.2em] text-white">
           LILA BLACK
         </h1>
-        <span className="hidden text-sm text-slate-400 sm:inline">
-          Player Journey Explorer
-        </span>
-        <span className="ml-auto font-mono text-[11px] text-slate-500">
+        <span className="justify-self-end font-mono text-[11px] text-slate-500">
           {index.stats.matches.toLocaleString()} matches ·{" "}
           {index.stats.files.toLocaleString()} files · {index.stats.maps} maps
         </span>
@@ -286,10 +307,7 @@ export default function Home() {
         onMap={handleMap}
         dates={index.dates}
         selectedDate={selectedDate}
-        onDate={(d) => {
-          setSelectedDate(d);
-          setSelectedMatch("all");
-        }}
+        onDate={handleDate}
         matches={matchesForFilter}
         selectedMatch={selectedMatch}
         onMatch={handleMatch}

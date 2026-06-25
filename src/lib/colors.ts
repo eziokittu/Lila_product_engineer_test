@@ -21,6 +21,40 @@ export const CATEGORY_LABEL: Record<EventCategory, string> = {
   loot: "Loot",
 };
 
+// --- Per-event-type marker styling -----------------------------------------
+// Colour encodes WHO was involved; icon shape encodes WHAT happened.
+export type IconName = "chest" | "skull" | "cross";
+
+const RED: RGB = [239, 68, 68]; // involves a human
+const ORANGE: RGB = [249, 115, 22]; // involves a bot
+const YELLOW: RGB = [250, 204, 21]; // loot
+const PURPLE: RGB = [168, 85, 247]; // storm
+
+export const EVENT_COLOR: Record<EventType, RGB> = {
+  Loot: YELLOW,
+  Kill: RED, // human killed a human
+  BotKill: ORANGE, // human killed a bot
+  Killed: RED, // human killed by a human
+  BotKilled: ORANGE, // human killed by a bot
+  KilledByStorm: PURPLE,
+};
+
+export const EVENT_ICON: Record<EventType, IconName> = {
+  Loot: "chest",
+  Kill: "skull",
+  BotKill: "skull",
+  Killed: "cross",
+  BotKilled: "cross",
+  KilledByStorm: "cross",
+};
+
+// Atlas cell index (markers.png is 3 cells wide, left→right).
+export const ICON_INDEX: Record<IconName, number> = {
+  chest: 0,
+  skull: 1,
+  cross: 2,
+};
+
 export function eventCategory(type: EventType): EventCategory {
   switch (type) {
     case "Kill":

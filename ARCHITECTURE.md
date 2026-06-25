@@ -5,7 +5,7 @@
 | Decision | Choice | Reasoning |
 |----------|--------|-----------|
 | Frontend | Next.js + React + TypeScript | Static export, zero-config Vercel deploy, types catch coordinate/data bugs early. |
-| Rendering | **deck.gl** in an `OrthographicView` | The dataset is fundamentally "lots of 2D points and paths over an image." deck.gl ships exactly the layers I need (`BitmapLayer`, `PathLayer`/`TripsLayer`, `HeatmapLayer`, `ScatterplotLayer`), is GPU-accelerated, and `TripsLayer` gives time-based path animation almost for free. |
+| Rendering | **deck.gl** in an `OrthographicView` | The dataset is fundamentally "lots of 2D points and paths over an image." deck.gl ships exactly the layers I need (`BitmapLayer`, `TripsLayer`, `HeatmapLayer`, `IconLayer`), is GPU-accelerated, and `TripsLayer` gives time-based path animation almost for free. |
 | Styling | Tailwind CSS | Fast, consistent dark UI suited to a map tool. |
 | Data pipeline | Python + PyArrow | The data is Parquet; PyArrow reads it natively. Pre-processing offline keeps the client dumb and fast. |
 | Backend | **None** | See below. |
@@ -69,6 +69,22 @@ range falls inside `u,v ∈ [0,1]`.
 deck.gl's `OrthographicView` is configured with `flipY: true` so these top-left
 pixel coordinates are used directly as world positions, and the `BitmapLayer`
 covers `[0, 1024, 1024, 0]`.
+
+## Event markers
+
+Markers use the three supplied icons (chest / skull / cross). The source jpg is
+black-on-cream, which won't tint, so `pipeline/generate_icons.py` converts it
+into a transparent alpha-mask atlas (`public/icons/markers.png`). deck.gl's
+`IconLayer` renders it with `mask: true`, so a single white atlas is tinted
+per-marker via `getColor`. The encoding is **shape = what happened, colour = who
+was involved**:
+
+| Icon | Event | Colour |
+|------|-------|--------|
+| 🪙 chest | `Loot` | yellow |
+| 💀 skull | `Kill` / `BotKill` | red (vs human) / orange (vs bot) |
+| ✖ cross | `Killed` / `BotKilled` | red (by human) / orange (by bot) |
+| ✖ cross | `KilledByStorm` | purple |
 
 ## Time / playback
 

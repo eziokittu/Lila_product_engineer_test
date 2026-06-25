@@ -6,7 +6,67 @@ import type {
   EventCategory,
   HeatmapMode,
 } from "@/lib/types";
-import { CATEGORY_COLOR, CATEGORY_LABEL, rgbCss } from "@/lib/colors";
+import {
+  CATEGORY_COLOR,
+  EVENT_COLOR,
+  ICON_INDEX,
+  rgbCss,
+  type RGB,
+  type IconName,
+} from "@/lib/colors";
+
+/** A marker icon (chest/skull/cross) tinted via CSS mask of the atlas. */
+function IconBadge({ icon, color }: { icon: IconName; color: RGB }) {
+  const pos = `${ICON_INDEX[icon] * 50}% 0`;
+  return (
+    <span
+      aria-hidden
+      className="inline-block h-3.5 w-3.5 shrink-0"
+      style={{
+        backgroundColor: rgbCss(color),
+        WebkitMaskImage: "url(/icons/markers.png)",
+        maskImage: "url(/icons/markers.png)",
+        WebkitMaskSize: "300% 100%",
+        maskSize: "300% 100%",
+        WebkitMaskPosition: pos,
+        maskPosition: pos,
+        WebkitMaskRepeat: "no-repeat",
+        maskRepeat: "no-repeat",
+      }}
+    />
+  );
+}
+
+// Legend rows: shape = what happened, colour = who was involved.
+const MARKER_LEGEND: {
+  c: EventCategory;
+  icon: IconName;
+  label: string;
+  colors: RGB[];
+  note?: string;
+}[] = [
+  { c: "loot", icon: "chest", label: "Loot", colors: [EVENT_COLOR.Loot] },
+  {
+    c: "kill",
+    icon: "skull",
+    label: "Kills",
+    colors: [EVENT_COLOR.Kill, EVENT_COLOR.BotKill],
+    note: "human · bot",
+  },
+  {
+    c: "death",
+    icon: "cross",
+    label: "Deaths",
+    colors: [EVENT_COLOR.Killed, EVENT_COLOR.BotKilled],
+    note: "human · bot",
+  },
+  {
+    c: "storm",
+    icon: "cross",
+    label: "Storm deaths",
+    colors: [EVENT_COLOR.KilledByStorm],
+  },
+];
 
 export interface Stats {
   players: number;
@@ -77,26 +137,6 @@ function prettyDate(d: string) {
 }
 
 export default function Sidebar(p: Props) {
-  // One scope picker covers: all matches → a whole day → a single match.
-  const scopeValue =
-    p.selectedMatch !== "all"
-      ? p.selectedMatch
-      : p.selectedDate !== "all"
-        ? `day:${p.selectedDate}`
-        : "all";
-
-  const onScope = (v: string) => {
-    if (v === "all") {
-      p.onDate("all");
-      p.onMatch("all");
-    } else if (v.startsWith("day:")) {
-      p.onDate(v.slice(4));
-      p.onMatch("all");
-    } else {
-      p.onMatch(v);
-    }
-  };
-
   return (
     <aside className="flex h-full w-72 shrink-0 flex-col overflow-y-auto bg-[#0d121c] text-slate-200">
       <Section title="Map">
@@ -113,33 +153,43 @@ export default function Sidebar(p: Props) {
         </select>
       </Section>
 
-      <Section title={`Match (${p.matches.length})`}>
+      <Section title="Day">
         <select
-          value={scopeValue}
-          onChange={(e) => onScope(e.target.value)}
+          value={p.selectedDate}
+          onChange={(e) => p.onDate(e.target.value)}
           className={selectCls}
         >
-          <option value="all">All matches</option>
-          <optgroup label="Whole day">
-            {p.dates.map((d) => (
-              <option key={d} value={`day:${d}`}>
-                {prettyDate(d)}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Single match">
-            {p.matches.map((m) => (
-              <option key={m.id} value={m.id}>
-                {prettyDate(m.date)} · {m.humans}H {m.bots}B · {m.id.slice(0, 8)}
-              </option>
-            ))}
-          </optgroup>
+          <option value="all">All days</option>
+          {p.dates.map((d) => (
+            <option key={d} value={d}>
+              {prettyDate(d)}
+            </option>
+          ))}
         </select>
-        {p.selectedMatch !== "all" && (
-          <p className="mt-1.5 text-[11px] text-slate-500">
-            Single match selected — use the timeline below to watch it unfold.
-          </p>
-        )}
+      </Section>
+
+      <Section title={`Match (${p.matches.length})`}>
+        <select
+          value={p.selectedMatch}
+          onChange={(e) => p.onMatch(e.target.value)}
+          className={selectCls}
+        >
+          <option value="all">
+            All matches{p.selectedDate !== "all" ? " this day" : ""}
+          </option>
+          {p.matches.map((m) => (
+            <option key={m.id} value={m.id}>
+              {prettyDate(m.date)} · {m.humans}H {m.bots}B · {m.id.slice(0, 8)}
+            </option>
+          ))}
+        </select>
+        <p className="mt-1.5 text-[11px] text-slate-500">
+          {p.selectedMatch !== "all"
+            ? "Single match — use the timeline below to watch it unfold."
+            : p.selectedDate !== "all"
+              ? "Showing every match on this day at once."
+              : "Showing every match on this map."}
+        </p>
       </Section>
 
       <Section title="Players">
@@ -196,23 +246,27 @@ export default function Sidebar(p: Props) {
           Event markers
         </label>
         {p.showEvents && (
-          <div className="ml-6 mt-1 space-y-1">
-            {(Object.keys(CATEGORY_COLOR) as EventCategory[]).map((c) => (
+          <div className="ml-6 mt-1 space-y-1.5">
+            {MARKER_LEGEND.map((row) => (
               <label
-                key={c}
+                key={row.c}
                 className="flex cursor-pointer items-center gap-2 text-xs"
               >
                 <input
                   type="checkbox"
-                  checked={p.enabledCategories.has(c)}
-                  onChange={() => p.onToggleCategory(c)}
+                  checked={p.enabledCategories.has(row.c)}
+                  onChange={() => p.onToggleCategory(row.c)}
                   className="accent-sky-500"
                 />
-                <span
-                  className="inline-block h-2.5 w-2.5 rounded-full"
-                  style={{ background: rgbCss(CATEGORY_COLOR[c]) }}
-                />
-                {CATEGORY_LABEL[c]}
+                <span className="flex items-center gap-0.5">
+                  {row.colors.map((col, i) => (
+                    <IconBadge key={i} icon={row.icon} color={col} />
+                  ))}
+                </span>
+                <span>{row.label}</span>
+                {row.note && (
+                  <span className="text-[10px] text-slate-500">({row.note})</span>
+                )}
               </label>
             ))}
           </div>

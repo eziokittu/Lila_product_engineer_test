@@ -7,17 +7,29 @@ import {
   type OrthographicViewState,
   type Layer,
 } from "@deck.gl/core";
-import { BitmapLayer, ScatterplotLayer } from "@deck.gl/layers";
+import { BitmapLayer, IconLayer } from "@deck.gl/layers";
 import { HeatmapLayer } from "@deck.gl/aggregation-layers";
 import { TripsLayer } from "@deck.gl/geo-layers";
 
-import type { MapConfig, EventCategory, HeatmapMode } from "@/lib/types";
+import type {
+  MapConfig,
+  EventCategory,
+  HeatmapMode,
+  EventType,
+} from "@/lib/types";
 import {
   HUMAN_PATH,
   BOT_PATH,
-  CATEGORY_COLOR,
+  EVENT_COLOR,
+  EVENT_ICON,
   type RGB,
 } from "@/lib/colors";
+
+const ICON_MAPPING = {
+  chest: { x: 0, y: 0, width: 256, height: 256, mask: true },
+  skull: { x: 256, y: 0, width: 256, height: 256, mask: true },
+  cross: { x: 512, y: 0, width: 256, height: 256, mask: true },
+} as const;
 
 export interface ScenefPlayer {
   id: string;
@@ -149,23 +161,20 @@ export default function MapView({
 
     if (showEvents && visibleEvents.length) {
       ls.push(
-        new ScatterplotLayer<SceneEvent>({
+        new IconLayer<SceneEvent>({
           id: "events",
           data: visibleEvents,
+          iconAtlas: "/icons/markers.png",
+          iconMapping: ICON_MAPPING,
+          getIcon: (e) => EVENT_ICON[e.type as EventType],
+          getColor: (e) => EVENT_COLOR[e.type as EventType] as RGB,
           getPosition: (e) => e.position,
-          getFillColor: (e) => CATEGORY_COLOR[e.category] as RGB,
-          getLineColor: (e) =>
-            e.bot ? [15, 23, 42] : [255, 255, 255],
-          getRadius: (e) =>
-            e.category === "loot" ? 4 : e.category === "kill" ? 6 : 7,
-          radiusUnits: "pixels",
-          radiusMinPixels: 3,
-          radiusMaxPixels: 12,
-          stroked: true,
-          lineWidthMinPixels: 1.5,
-          filled: true,
+          getSize: (e) =>
+            e.category === "loot" ? 16 : e.category === "storm" ? 22 : 20,
+          sizeUnits: "pixels",
+          sizeMinPixels: 12,
+          sizeMaxPixels: 34,
           pickable: true,
-          opacity: 0.95,
         }),
       );
     }
