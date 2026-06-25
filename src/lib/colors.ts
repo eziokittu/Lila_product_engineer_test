@@ -73,3 +73,8 @@ export function eventCategory(type: EventType): EventCategory {
 export function rgbCss(c: RGB, a = 1): string {
   return `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 }
+
+/** A darker shade of a colour — used for marker outlines. */
+export function darken(c: RGB, f = 0.45): RGB {
+  return [Math.round(c[0] * f), Math.round(c[1] * f), Math.round(c[2] * f)];
+}

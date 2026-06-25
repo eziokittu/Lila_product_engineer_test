@@ -23,6 +23,8 @@ map get ignored — built from 5 days of production telemetry.
 - **Timeline playback** — scrub or press play to watch a match draw itself in,
   with 0.5×–4× speed.
 - **Heatmaps** for traffic (where players go), kill zones, death zones, and loot.
+- **Custom data upload** — drop in any `.nakama-0` file and it's parsed locally
+  in your browser (via `hyparquet`, no server, no DB) and added as a "Custom" day.
 - **Pan / zoom** with a one-click *Reset view*, and a live stat panel for the
   current selection.
 
@@ -34,6 +36,7 @@ map get ignored — built from 5 days of production telemetry.
 | Styling | **Tailwind CSS** | Quick, consistent dark UI. |
 | Rendering | **deck.gl** (`OrthographicView`) | GPU layers purpose-built for this: `TripsLayer` (animated paths), `HeatmapLayer`, `ScatterplotLayer`, `BitmapLayer`. Handles tens of thousands of points smoothly. |
 | Data pipeline | **Python + PyArrow** | Reads the raw Parquet, decodes, detects bots, and emits compact JSON. |
+| In-browser parsing | **hyparquet** | Pure-JS parquet reader for the local "Custom data" upload — no server needed. |
 | Hosting | **Vercel** | Static site, instant shareable link. |
 
 There is **no runtime backend** — the Python pipeline pre-bakes the data into

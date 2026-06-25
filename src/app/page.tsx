@@ -7,9 +7,16 @@ import Sidebar, { type Stats } from "@/components/Sidebar";
 import Timeline from "@/components/Timeline";
 import { worldToPixel } from "@/lib/coords";
 import { eventCategory } from "@/lib/colors";
+import {
+  parseUploadedFiles,
+  CUSTOM_DATE,
+  type ParsedUpload,
+} from "@/lib/parseUpload";
 import type {
   IndexData,
   MapData,
+  MatchData,
+  MatchSummary,
   EventCategory,
   HeatmapMode,
   EventType,
@@ -53,6 +60,19 @@ export default function Home() {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [resetSignal, setResetSignal] = useState(0);
+
+  // Locally-uploaded data (parsed in-browser, never sent anywhere).
+  const [customByMap, setCustomByMap] = useState<
+    Record<string, Record<string, MatchData>>
+  >({});
+  const [customSummaries, setCustomSummaries] = useState<MatchSummary[]>([]);
+  const [customInfo, setCustomInfo] = useState<{
+    files: number;
+    rows: number;
+    maps: string[];
+  } | null>(null);
+  const [customError, setCustomError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   // --- load index ---
   useEffect(() => {
@@ -163,15 +183,72 @@ export default function Home() {
     });
   }, []);
 
+  // Parse uploaded .nakama-0 file(s) locally and surface them as a "Custom" day.
+  const handleUpload = useCallback(
+    async (files: File[]) => {
+      if (!files.length || !index) return;
+      setUploading(true);
+      setCustomError(null);
+      try {
+        const known = new Set(index.maps.map((m) => m.id));
+        const parsed: ParsedUpload = await parseUploadedFiles(files, known);
+        setCustomByMap((prev) => {
+          const next = { ...prev };
+          for (const [map, matches] of Object.entries(parsed.byMap)) {
+            next[map] = { ...(next[map] ?? {}), ...matches };
+          }
+          return next;
+        });
+        setCustomSummaries((prev) => {
+          const ids = new Set(parsed.summaries.map((s) => s.id));
+          return [...prev.filter((s) => !ids.has(s.id)), ...parsed.summaries];
+        });
+        setCustomInfo({
+          files: parsed.files,
+          rows: parsed.rows,
+          maps: parsed.maps,
+        });
+        // Jump to the uploaded data.
+        if (parsed.maps[0]) setSelectedMap(parsed.maps[0]);
+        setSelectedDate(CUSTOM_DATE);
+        setSelectedMatch("all");
+        setShowPaths(false);
+        setHeatmapMode("traffic");
+        setTime(1);
+        setPlaying(false);
+      } catch (e) {
+        setCustomError(e instanceof Error ? e.message : "Failed to parse file.");
+      } finally {
+        setUploading(false);
+      }
+    },
+    [index],
+  );
+
+  const clearCustom = useCallback(() => {
+    setCustomByMap({});
+    setCustomSummaries([]);
+    setCustomInfo(null);
+    setCustomError(null);
+    setSelectedDate("all");
+    setSelectedMatch("all");
+  }, []);
+
+  const dates = useMemo(() => {
+    if (!index) return [];
+    return customSummaries.length ? [...index.dates, CUSTOM_DATE] : index.dates;
+  }, [index, customSummaries.length]);
+
   // matches for the current map + date (drives the match dropdown).
   const matchesForFilter = useMemo(() => {
     if (!index) return [];
-    return index.matches.filter(
-      (m) =>
-        m.map === selectedMap &&
-        (selectedDate === "all" || m.date === selectedDate),
-    );
-  }, [index, selectedMap, selectedDate]);
+    const inScope = (m: MatchSummary) =>
+      m.map === selectedMap &&
+      (selectedDate === "all" || m.date === selectedDate);
+    const custom = customSummaries.filter(inScope);
+    const base = index.matches.filter(inScope);
+    return [...custom, ...base];
+  }, [index, selectedMap, selectedDate, customSummaries]);
 
   // --- build scene geometry (world -> pixel), independent of timeline ---
   const scene = useMemo(() => {
@@ -181,10 +258,16 @@ export default function Home() {
     const kills: [number, number][] = [];
     const deaths: [number, number][] = [];
     const loot: [number, number][] = [];
-    if (!mapData) return { players, events, traffic, kills, deaths, loot };
-    const cfg = mapData.config;
+    const cfg =
+      mapData?.config ?? index?.maps.find((m) => m.id === selectedMap)?.config;
+    if (!cfg) return { players, events, traffic, kills, deaths, loot };
 
-    for (const [mid, match] of Object.entries(mapData.matches)) {
+    const allMatches: Record<string, MatchData> = {
+      ...(mapData?.matches ?? {}),
+      ...(customByMap[selectedMap] ?? {}),
+    };
+
+    for (const [mid, match] of Object.entries(allMatches)) {
       if (selectedDate !== "all" && match.date !== selectedDate) continue;
       if (selectedMatch !== "all" && mid !== selectedMatch) continue;
 
@@ -224,7 +307,15 @@ export default function Home() {
       }
     }
     return { players, events, traffic, kills, deaths, loot };
-  }, [mapData, selectedDate, selectedMatch, playerFilter]);
+  }, [
+    mapData,
+    index,
+    customByMap,
+    selectedMap,
+    selectedDate,
+    selectedMatch,
+    playerFilter,
+  ]);
 
   const heatmapPoints = useMemo(() => {
     switch (heatmapMode) {
@@ -305,7 +396,7 @@ export default function Home() {
         loading={loadingMap}
         selectedMap={selectedMap}
         onMap={handleMap}
-        dates={index.dates}
+        dates={dates}
         selectedDate={selectedDate}
         onDate={handleDate}
         matches={matchesForFilter}
@@ -323,6 +414,11 @@ export default function Home() {
         onHeatmap={setHeatmapMode}
         stats={stats}
         onResetView={() => setResetSignal((s) => s + 1)}
+        onUploadFiles={handleUpload}
+        uploading={uploading}
+        customInfo={customInfo}
+        customError={customError}
+        onClearCustom={clearCustom}
       />
 
       <div className="flex flex-1 flex-col">

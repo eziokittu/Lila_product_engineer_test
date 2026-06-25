@@ -1,14 +1,19 @@
 """
-Turn the supplied minimap_icons.jpg (black icons on a cream background) into a
-transparent, tintable icon atlas for deck.gl's IconLayer.
+Turn the supplied minimap_icons.jpg (black icons on a cream background) into
+TWO transparent, tintable icon atlases for deck.gl's IconLayer:
 
-Output: public/icons/markers.png  — three 256x256 cells, left to right:
-  chest (loot), skull (kill), cross (death).
-Each icon is an alpha mask (icon shape opaque, background transparent) so deck.gl
-can tint it to any colour via `getColor` with `mask: true`.
+  public/icons/markers_fill.png  — solid silhouette (interior flood-filled)
+  public/icons/markers_line.png  — the original outline / detail strokes
+
+The app stacks them: the fill atlas tinted with the event colour, and the line
+atlas on top tinted with a darker shade — so each marker reads as a filled icon
+with a darker outline. Three 256x256 cells, left→right: chest, skull, cross.
+Both are alpha masks (`mask: true`) so deck.gl tints them per marker.
 """
 
 import os
+from collections import deque
+
 import numpy as np
 from PIL import Image
 
@@ -16,47 +21,97 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "public", "images", "minimap_icons.jpg")
 OUT_DIR = os.path.join(ROOT, "public", "icons")
 CELL = 256
-PAD = 0.12  # fraction of cell kept as padding
+PAD = 0.12
 
 
 def to_mask(gray: np.ndarray) -> np.ndarray:
     """Dark pixels -> opaque alpha; light background -> transparent."""
-    a = 255 - gray.astype(np.int16)  # black(0)->255, cream(~230)->~25
-    a[a < 60] = 0  # drop the cream background + noise
+    a = 255 - gray.astype(np.int16)
+    a[a < 60] = 0
     return np.clip(a, 0, 255).astype(np.uint8)
 
 
-def fit_cell(alpha: np.ndarray) -> Image.Image:
-    """Crop an alpha mask to content and centre it in a CELLxCELL white image."""
+def place_in_cell(alpha: np.ndarray) -> np.ndarray:
+    """Crop a mask to content and centre it in a CELLxCELL alpha array."""
     ys, xs = np.where(alpha > 0)
+    cell = np.zeros((CELL, CELL), dtype=np.uint8)
     if len(xs) == 0:
-        return Image.new("RGBA", (CELL, CELL), (255, 255, 255, 0))
+        return cell
     x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
     crop = alpha[y0 : y1 + 1, x0 : x1 + 1]
     h, w = crop.shape
     target = int(CELL * (1 - 2 * PAD))
     scale = target / max(h, w)
     nw, nh = max(1, int(w * scale)), max(1, int(h * scale))
-    icon = Image.fromarray(crop, mode="L").resize((nw, nh), Image.LANCZOS)
-    # white RGB so non-mask use still looks fine; alpha carries the shape
-    cell = Image.new("RGBA", (CELL, CELL), (255, 255, 255, 0))
-    white = Image.new("RGBA", (nw, nh), (255, 255, 255, 255))
-    cell.paste(white, ((CELL - nw) // 2, (CELL - nh) // 2), icon)
+    icon = np.array(
+        Image.fromarray(crop, mode="L").resize((nw, nh), Image.LANCZOS)
+    )
+    oy, ox = (CELL - nh) // 2, (CELL - nw) // 2
+    cell[oy : oy + nh, ox : ox + nw] = icon
     return cell
+
+
+def fill_interior(alpha: np.ndarray) -> np.ndarray:
+    """Solid silhouette: strokes + any region enclosed by them.
+
+    Flood-fill the background inward from the border through non-stroke pixels;
+    everything NOT reached (strokes + enclosed holes) becomes the filled shape.
+    """
+    H, W = alpha.shape
+    stroke = alpha > 40
+    outside = np.zeros((H, W), dtype=bool)
+    dq = deque()
+
+    def seed(y, x):
+        if not stroke[y, x] and not outside[y, x]:
+            outside[y, x] = True
+            dq.append((y, x))
+
+    for x in range(W):
+        seed(0, x)
+        seed(H - 1, x)
+    for y in range(H):
+        seed(y, 0)
+        seed(y, W - 1)
+    while dq:
+        y, x = dq.popleft()
+        if y > 0:
+            seed(y - 1, x)
+        if y < H - 1:
+            seed(y + 1, x)
+        if x > 0:
+            seed(y, x - 1)
+        if x < W - 1:
+            seed(y, x + 1)
+
+    filled = np.where(~outside, 255, 0).astype(np.uint8)
+    return np.maximum(filled, alpha)  # keep anti-aliased stroke edges
+
+
+def to_rgba(alpha: np.ndarray) -> Image.Image:
+    rgba = np.zeros((*alpha.shape, 4), dtype=np.uint8)
+    rgba[..., 0:3] = 255  # white; alpha carries the shape, deck.gl tints it
+    rgba[..., 3] = alpha
+    return Image.fromarray(rgba, mode="RGBA")
 
 
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     img = np.array(Image.open(SRC).convert("L"))
-    W = img.shape[1]
-    third = W // 3
-    atlas = Image.new("RGBA", (CELL * 3, CELL), (255, 255, 255, 0))
+    third = img.shape[1] // 3
+
+    line_atlas = Image.new("RGBA", (CELL * 3, CELL), (255, 255, 255, 0))
+    fill_atlas = Image.new("RGBA", (CELL * 3, CELL), (255, 255, 255, 0))
     for i in range(3):
         sub = img[:, i * third : (i + 1) * third]
-        atlas.paste(fit_cell(to_mask(sub)), (i * CELL, 0))
-    out = os.path.join(OUT_DIR, "markers.png")
-    atlas.save(out)
-    print("wrote", out, atlas.size)
+        line = place_in_cell(to_mask(sub))
+        fill = fill_interior(line)
+        line_atlas.paste(to_rgba(line), (i * CELL, 0))
+        fill_atlas.paste(to_rgba(fill), (i * CELL, 0))
+
+    line_atlas.save(os.path.join(OUT_DIR, "markers_line.png"))
+    fill_atlas.save(os.path.join(OUT_DIR, "markers_fill.png"))
+    print("wrote markers_line.png + markers_fill.png", line_atlas.size)
 
 
 if __name__ == "__main__":

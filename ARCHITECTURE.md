@@ -74,10 +74,12 @@ covers `[0, 1024, 1024, 0]`.
 
 Markers use the three supplied icons (chest / skull / cross). The source jpg is
 black-on-cream, which won't tint, so `pipeline/generate_icons.py` converts it
-into a transparent alpha-mask atlas (`public/icons/markers.png`). deck.gl's
-`IconLayer` renders it with `mask: true`, so a single white atlas is tinted
-per-marker via `getColor`. The encoding is **shape = what happened, colour = who
-was involved**:
+into **two** transparent alpha-mask atlases: `markers_fill.png` (solid
+silhouette, interior flood-filled) and `markers_line.png` (the outline/detail
+strokes). Two stacked `IconLayer`s render them with `mask: true` — the fill
+tinted with the event colour and the outline tinted with a darker shade — so each
+marker reads as a filled icon with a darker outline. The encoding is **shape =
+what happened, colour = who was involved**:
 
 | Icon | Event | Colour |
 |------|-------|--------|
@@ -85,6 +87,16 @@ was involved**:
 | 💀 skull | `Kill` / `BotKill` | red (vs human) / orange (vs bot) |
 | ✖ cross | `Killed` / `BotKilled` | red (by human) / orange (by bot) |
 | ✖ cross | `KilledByStorm` | purple |
+
+## Custom data (local upload)
+
+A Level Designer can drop in a fresh `.nakama-0` file without any redeploy. The
+file is parsed **entirely in the browser** with `hyparquet` (a pure-JS parquet
+reader) — nothing is uploaded to a server. `src/lib/parseUpload.ts` reproduces
+the pipeline's logic (bot detection, position vs. event split, per-match time
+normalisation) and the result is merged into the in-memory dataset as a synthetic
+`Custom` day on the matching map. This keeps the "no backend" design while still
+supporting ad-hoc exploration of new telemetry.
 
 ## Time / playback
 

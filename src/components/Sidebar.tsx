@@ -10,30 +10,40 @@ import {
   CATEGORY_COLOR,
   EVENT_COLOR,
   ICON_INDEX,
+  darken,
   rgbCss,
   type RGB,
   type IconName,
 } from "@/lib/colors";
 
-/** A marker icon (chest/skull/cross) tinted via CSS mask of the atlas. */
-function IconBadge({ icon, color }: { icon: IconName; color: RGB }) {
+function maskStyle(atlas: string, icon: IconName, color: RGB) {
   const pos = `${ICON_INDEX[icon] * 50}% 0`;
+  return {
+    backgroundColor: rgbCss(color),
+    WebkitMaskImage: `url(${atlas})`,
+    maskImage: `url(${atlas})`,
+    WebkitMaskSize: "300% 100%",
+    maskSize: "300% 100%",
+    WebkitMaskPosition: pos,
+    maskPosition: pos,
+    WebkitMaskRepeat: "no-repeat",
+    maskRepeat: "no-repeat",
+  } as const;
+}
+
+/** Filled icon (chest/skull/cross) with a darker outline, tinted via CSS mask. */
+function IconBadge({ icon, color }: { icon: IconName; color: RGB }) {
   return (
-    <span
-      aria-hidden
-      className="inline-block h-3.5 w-3.5 shrink-0"
-      style={{
-        backgroundColor: rgbCss(color),
-        WebkitMaskImage: "url(/icons/markers.png)",
-        maskImage: "url(/icons/markers.png)",
-        WebkitMaskSize: "300% 100%",
-        maskSize: "300% 100%",
-        WebkitMaskPosition: pos,
-        maskPosition: pos,
-        WebkitMaskRepeat: "no-repeat",
-        maskRepeat: "no-repeat",
-      }}
-    />
+    <span aria-hidden className="relative inline-block h-3.5 w-3.5 shrink-0">
+      <span
+        className="absolute inset-0"
+        style={maskStyle("/icons/markers_fill.png", icon, color)}
+      />
+      <span
+        className="absolute inset-0"
+        style={maskStyle("/icons/markers_line.png", icon, darken(color))}
+      />
+    </span>
   );
 }
 
@@ -102,6 +112,11 @@ interface Props {
   onHeatmap: (m: HeatmapMode) => void;
   stats: Stats;
   onResetView: () => void;
+  onUploadFiles: (files: File[]) => void;
+  uploading: boolean;
+  customInfo: { files: number; rows: number; maps: string[] } | null;
+  customError: string | null;
+  onClearCustom: () => void;
 }
 
 const HEATMAPS: { id: HeatmapMode; label: string }[] = [
@@ -308,13 +323,56 @@ export default function Sidebar(p: Props) {
         )}
       </Section>
 
-      <div className="mt-auto px-4 py-3">
-        <button
-          onClick={p.onResetView}
-          className="w-full rounded-md border border-slate-700 bg-slate-800 px-2 py-1.5 text-xs text-slate-300 transition hover:bg-slate-700"
-        >
-          Reset view
-        </button>
+      <div className="mt-auto">
+        <Section title="Custom data (local)">
+          <label
+            className={`block cursor-pointer rounded-md border border-dashed border-slate-600 px-2 py-2 text-center text-xs transition hover:border-sky-500 hover:bg-slate-800/50 ${
+              p.uploading ? "opacity-60" : ""
+            }`}
+          >
+            {p.uploading ? "Parsing…" : "Upload .nakama-0 file(s)"}
+            <input
+              type="file"
+              multiple
+              className="hidden"
+              disabled={p.uploading}
+              onChange={(e) => {
+                const files = Array.from(e.target.files ?? []);
+                if (files.length) p.onUploadFiles(files);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <p className="mt-1 text-[10px] leading-snug text-slate-500">
+            Parsed in your browser — nothing is uploaded. Appears as the{" "}
+            <span className="text-slate-400">Custom</span> day.
+          </p>
+          {p.customError && (
+            <p className="mt-1.5 text-[11px] text-red-400">{p.customError}</p>
+          )}
+          {p.customInfo && (
+            <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
+              <span>
+                {p.customInfo.files} file{p.customInfo.files > 1 ? "s" : ""} ·{" "}
+                {p.customInfo.rows.toLocaleString()} rows
+              </span>
+              <button
+                onClick={p.onClearCustom}
+                className="text-sky-400 hover:underline"
+              >
+                Clear
+              </button>
+            </div>
+          )}
+        </Section>
+        <div className="px-4 py-3">
+          <button
+            onClick={p.onResetView}
+            className="w-full rounded-md border border-slate-700 bg-slate-800 px-2 py-1.5 text-xs text-slate-300 transition hover:bg-slate-700"
+          >
+            Reset view
+          </button>
+        </div>
       </div>
     </aside>
   );

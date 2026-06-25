@@ -22,6 +22,7 @@ import {
   BOT_PATH,
   EVENT_COLOR,
   EVENT_ICON,
+  darken,
   type RGB,
 } from "@/lib/colors";
 
@@ -160,20 +161,33 @@ export default function MapView({
     }
 
     if (showEvents && visibleEvents.length) {
+      const sized = (e: SceneEvent) =>
+        e.category === "loot" ? 16 : e.category === "storm" ? 22 : 20;
+      const common = {
+        data: visibleEvents,
+        iconMapping: ICON_MAPPING,
+        getIcon: (e: SceneEvent) => EVENT_ICON[e.type as EventType],
+        getPosition: (e: SceneEvent) => e.position,
+        getSize: sized,
+        sizeUnits: "pixels" as const,
+        sizeMinPixels: 12,
+        sizeMaxPixels: 34,
+      };
+      // Solid colour fill, then a darker outline/detail pass on top.
       ls.push(
         new IconLayer<SceneEvent>({
-          id: "events",
-          data: visibleEvents,
-          iconAtlas: "/icons/markers.png",
-          iconMapping: ICON_MAPPING,
-          getIcon: (e) => EVENT_ICON[e.type as EventType],
+          ...common,
+          id: "events-fill",
+          iconAtlas: "/icons/markers_fill.png",
           getColor: (e) => EVENT_COLOR[e.type as EventType] as RGB,
-          getPosition: (e) => e.position,
-          getSize: (e) =>
-            e.category === "loot" ? 16 : e.category === "storm" ? 22 : 20,
-          sizeUnits: "pixels",
-          sizeMinPixels: 12,
-          sizeMaxPixels: 34,
+        }),
+      );
+      ls.push(
+        new IconLayer<SceneEvent>({
+          ...common,
+          id: "events",
+          iconAtlas: "/icons/markers_line.png",
+          getColor: (e) => darken(EVENT_COLOR[e.type as EventType]) as RGB,
           pickable: true,
         }),
       );
