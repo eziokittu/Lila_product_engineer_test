@@ -265,8 +265,21 @@ export default function Home() {
   }
 
   return (
-    <main className="flex h-screen w-screen overflow-hidden bg-[#0a0e16]">
-      <Sidebar
+    <main className="flex h-screen w-screen flex-col overflow-hidden bg-[#0a0e16]">
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-800 bg-[#0d121c] px-5">
+        <h1 className="text-lg font-bold tracking-tight text-white">
+          LILA BLACK
+        </h1>
+        <span className="hidden text-sm text-slate-400 sm:inline">
+          Player Journey Explorer
+        </span>
+        <span className="ml-auto font-mono text-[11px] text-slate-500">
+          {index.stats.matches.toLocaleString()} matches ·{" "}
+          {index.stats.files.toLocaleString()} files · {index.stats.maps} maps
+        </span>
+      </header>
+      <div className="flex flex-1 overflow-hidden">
+        <Sidebar
         index={index}
         loading={loadingMap}
         selectedMap={selectedMap}
@@ -320,6 +333,7 @@ export default function Home() {
           onSpeed={setSpeed}
           disabled={!showPaths && !showEvents}
         />
+        </div>
       </div>
     </main>
   );

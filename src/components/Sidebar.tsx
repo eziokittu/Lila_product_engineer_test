@@ -77,13 +77,28 @@ function prettyDate(d: string) {
 }
 
 export default function Sidebar(p: Props) {
+  // One scope picker covers: all matches → a whole day → a single match.
+  const scopeValue =
+    p.selectedMatch !== "all"
+      ? p.selectedMatch
+      : p.selectedDate !== "all"
+        ? `day:${p.selectedDate}`
+        : "all";
+
+  const onScope = (v: string) => {
+    if (v === "all") {
+      p.onDate("all");
+      p.onMatch("all");
+    } else if (v.startsWith("day:")) {
+      p.onDate(v.slice(4));
+      p.onMatch("all");
+    } else {
+      p.onMatch(v);
+    }
+  };
+
   return (
     <aside className="flex h-full w-72 shrink-0 flex-col overflow-y-auto bg-[#0d121c] text-slate-200">
-      <div className="border-b border-slate-800 px-4 py-4">
-        <h1 className="text-base font-bold text-white">LILA BLACK</h1>
-        <p className="text-xs text-slate-400">Player Journey Explorer</p>
-      </div>
-
       <Section title="Map">
         <select
           value={p.selectedMap}
@@ -98,33 +113,27 @@ export default function Sidebar(p: Props) {
         </select>
       </Section>
 
-      <Section title="Date">
-        <select
-          value={p.selectedDate}
-          onChange={(e) => p.onDate(e.target.value)}
-          className={selectCls}
-        >
-          <option value="all">All days</option>
-          {p.dates.map((d) => (
-            <option key={d} value={d}>
-              {prettyDate(d)}
-            </option>
-          ))}
-        </select>
-      </Section>
-
       <Section title={`Match (${p.matches.length})`}>
         <select
-          value={p.selectedMatch}
-          onChange={(e) => p.onMatch(e.target.value)}
+          value={scopeValue}
+          onChange={(e) => onScope(e.target.value)}
           className={selectCls}
         >
           <option value="all">All matches</option>
-          {p.matches.map((m) => (
-            <option key={m.id} value={m.id}>
-              {prettyDate(m.date)} · {m.humans}H {m.bots}B · {m.id.slice(0, 8)}
-            </option>
-          ))}
+          <optgroup label="Whole day">
+            {p.dates.map((d) => (
+              <option key={d} value={`day:${d}`}>
+                {prettyDate(d)}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Single match">
+            {p.matches.map((m) => (
+              <option key={m.id} value={m.id}>
+                {prettyDate(m.date)} · {m.humans}H {m.bots}B · {m.id.slice(0, 8)}
+              </option>
+            ))}
+          </optgroup>
         </select>
         {p.selectedMatch !== "all" && (
           <p className="mt-1.5 text-[11px] text-slate-500">

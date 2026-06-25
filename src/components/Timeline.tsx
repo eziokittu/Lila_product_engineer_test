@@ -66,10 +66,6 @@ export default function Timeline({
           </button>
         ))}
       </div>
-
-      <span className="hidden w-44 shrink-0 text-right text-[11px] text-slate-500 lg:block">
-        match-normalised time
-      </span>
     </div>
   );
 }
